@@ -6,13 +6,28 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import { GoogleGenAI } from '@google/genai';
 import pino from 'pino';
-import qrcode from 'qrcode-terminal';
 
-// 1. Mini servidor HTTP para que Render no cierre el servicio
+let ultimoQR = null;
+let conectado = false;
+
+// 1. Página web que muestra el QR limpio
 const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
-  res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('Bot de WhatsApp activo!');
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  if (conectado) {
+    res.end('<h2 style="font-family:sans-serif;text-align:center;margin-top:50px;">✅ Bot de WhatsApp conectado y activo!</h2>');
+  } else if (ultimoQR) {
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(ultimoQR)}`;
+    res.end(`
+      <div style="text-align:center;font-family:sans-serif;padding:40px;">
+        <h2>Escanea este QR en WhatsApp</h2>
+        <img src="${qrUrl}" alt="QR WhatsApp" style="border:1px solid #ccc;padding:10px;border-radius:8px;" />
+        <p>Si dice expirado, recarga esta página (F5) en unos segundos.</p>
+      </div>
+    `);
+  } else {
+    res.end('<h2 style="font-family:sans-serif;text-align:center;margin-top:50px;">Generando código QR... recarga esta página en 5 segundos.</h2>');
+  }
 }).listen(PORT, () => console.log(`Servidor web escuchando en puerto ${PORT}`));
 
 // 2. Configuración de Gemini
@@ -53,16 +68,20 @@ async function iniciarBot() {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
-      console.log('\n--- ESCANEA ESTE CÓDIGO QR EN WHATSAPP ---');
-      qrcode.generate(qr, { small: true });
+      ultimoQR = qr;
+      conectado = false;
+      console.log('Nuevo QR listo! Abre la URL de tu servicio en Render para escanearlo.');
     }
 
     if (connection === 'close') {
+      conectado = false;
       const shouldReconnect =
         lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
       console.log('Conexión cerrada. Reconectando:', shouldReconnect);
       if (shouldReconnect) iniciarBot();
     } else if (connection === 'open') {
+      conectado = true;
+      ultimoQR = null;
       console.log('✅ Bot conectado a WhatsApp correctamente!');
     }
   });
@@ -71,7 +90,6 @@ async function iniciarBot() {
     if (type !== 'notify') return;
 
     for (const msg of messages) {
-      // Ignorar mensajes propios, estados y grupos (para evitar spam)
       if (msg.key.fromMe) continue;
       const remoteJid = msg.key.remoteJid;
       if (!remoteJid || remoteJid.includes('@g.us') || remoteJid === 'status@broadcast') continue;
