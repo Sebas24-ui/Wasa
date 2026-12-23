@@ -31,7 +31,47 @@ http.createServer((req, res) => {
 }).listen(PORT, () => console.log(`Servidor web escuchando en puerto ${PORT}`));
 
 // 2. Configuración de Gemini
+// 2. Configuración de Gemini con memoria por chat
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+
+// Guarda los últimos mensajes de cada contacto en memoria
+const historiales = new Map();
+
+async function generarRespuesta(remoteJid, mensajeUsuario) {
+  try {
+    if (!historiales.has(remoteJid)) {
+      historiales.set(remoteJid, []);
+    }
+    const historial = historiales.get(remoteJid);
+
+    // Agregar lo que escribió la otra persona
+    historial.push({ role: 'user', parts: [{ text: mensajeUsuario }] });
+
+    // Mantener solo los últimos 10 mensajes para no gastar cuota ni confundir al modelo
+    if (historial.length > 10) {
+      historial.splice(0, historial.length - 10);
+    }
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: historial,
+      config: {
+        systemInstruction:
+          'Responde los mensajes de WhatsApp de Sebastian de forma natural, relajada y breve en español (máximo 1 o 2 líneas), como una persona real chateando con amigos o conocidos. Sigue el hilo de la conversación. NUNCA saludes diciendo "¿en qué puedo ayudarte hoy?" ni actúes como servicio al cliente ni inventes servicios o ventas.'
+      }
+    });
+
+    const textoRespuesta = response.text?.trim();
+    if (textoRespuesta) {
+      historial.push({ role: 'model', parts: [{ text: textoRespuesta }] });
+      return textoRespuesta;
+    }
+    return null;
+  } catch (err) {
+    console.error('Error con Gemini:', err);
+    return null;
+  }
+}
 
 async function generarRespuesta(mensajeUsuario) {
   try {
@@ -101,7 +141,7 @@ async function iniciarBot() {
       if (!texto) continue;
 
       console.log(`Mensaje recibido de ${remoteJid}: ${texto}`);
-      const respuesta = await generarRespuesta(texto);
+      const respuesta = await generarRespuesta(remoteJid, texto);
 
       if (respuesta) {
         await sock.sendMessage(remoteJid, { text: respuesta });
