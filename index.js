@@ -1,4 +1,4 @@
-import http from 'http';
+﻿import http from 'http';
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
@@ -15,7 +15,7 @@ const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   if (conectado) {
-    res.end('<h2 style="font-family:sans-serif;text-align:center;margin-top:50px;">✅ Bot de WhatsApp conectado y activo!</h2>');
+    res.end('<h2 style="font-family:sans-serif;text-align:center;margin-top:50px;">✅ Bot de WhatsApp conectado (Modo solo urgencias)</h2>');
   } else if (ultimoQR) {
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(ultimoQR)}`;
     res.end(`
@@ -30,38 +30,27 @@ http.createServer((req, res) => {
   }
 }).listen(PORT, () => console.log(`Servidor web escuchando en puerto ${PORT}`));
 
-// 2. Configuración de Gemini con memoria por chat
+// 2. Configuración de Gemini (Solo responde a urgencias)
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const historiales = new Map();
 
-async function generarRespuesta(remoteJid, mensajeUsuario) {
+async function evaluarYResponder(mensajeUsuario) {
   try {
-    if (!historiales.has(remoteJid)) {
-      historiales.set(remoteJid, []);
-    }
-    const historial = historiales.get(remoteJid);
-
-    historial.push({ role: 'user', parts: [{ text: mensajeUsuario }] });
-
-    if (historial.length > 10) {
-      historial.splice(0, historial.length - 10);
-    }
-
     const response = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: historial,
+      contents: mensajeUsuario,
       config: {
         systemInstruction:
-          'Responde los mensajes de WhatsApp de Sebastian de forma natural, relajada y breve en español (máximo 1 o 2 líneas), como una persona real chateando con amigos o conocidos. Sigue el hilo de la conversación. NUNCA saludes diciendo "¿en qué puedo ayudarte hoy?" ni actúes como servicio al cliente ni inventes servicios o ventas.'
+          'Eres un filtro automático para los mensajes de WhatsApp de Sebastian. Tu ÚNICA tarea es decidir si el mensaje es urgente o si alguien lo necesita con apuro (ejemplos: "es urgente", "necesito que vengas", "contesta", "emergencia", "te necesito ya", "estoy de apuro", "llámame"). ' +
+          'Si el mensaje ES urgente o alguien lo necesita con apuro, responde brevemente (1 línea) diciendo que por el momento Sebastian no está disponible pero apenas pueda se comunica. ' +
+          'Si NO es urgente (saludos, plática normal, memes, preguntas casuales, "hola", "qué tal", "mañana nos vemos"), responde ÚNICAMENTE la palabra exacta: IGNORAR'
       }
     });
 
     const textoRespuesta = response.text?.trim();
-    if (textoRespuesta) {
-      historial.push({ role: 'model', parts: [{ text: textoRespuesta }] });
-      return textoRespuesta;
+    if (!textoRespuesta || textoRespuesta.toUpperCase().includes('IGNORAR')) {
+      return null;
     }
-    return null;
+    return textoRespuesta;
   } catch (err) {
     console.error('Error con Gemini:', err);
     return null;
@@ -100,11 +89,11 @@ async function iniciarBot() {
     } else if (connection === 'open') {
       conectado = true;
       ultimoQR = null;
-      console.log('✅ Bot conectado a WhatsApp correctamente!');
+      console.log('✅ Bot conectado en modo solo urgencias!');
     }
   });
 
-  // Agrupar mensajes seguidos antes de responder
+  // Agrupar mensajes seguidos antes de evaluar
   const buffers = new Map();
   const temporizadores = new Map();
 
@@ -136,12 +125,14 @@ async function iniciarBot() {
         buffers.delete(remoteJid);
         temporizadores.delete(remoteJid);
 
-        console.log(`Mensaje agrupado de ${remoteJid}: ${mensajesJuntos}`);
-        const respuesta = await generarRespuesta(remoteJid, mensajesJuntos);
+        console.log(`Evaluando mensaje de ${remoteJid}: ${mensajesJuntos}`);
+        const respuesta = await evaluarYResponder(mensajesJuntos);
 
         if (respuesta) {
           await sock.sendMessage(remoteJid, { text: respuesta });
-          console.log('Respuesta enviada:', respuesta);
+          console.log(`Urgencia detectada. Respuesta enviada: ${respuesta}`);
+        } else {
+          console.log('No es urgente, mensaje ignorado.');
         }
       }, 5000);
 
