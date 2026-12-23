@@ -30,7 +30,7 @@ http.createServer((req, res) => {
   }
 }).listen(PORT, () => console.log(`Servidor web escuchando en puerto ${PORT}`));
 
-// 2. Configuración de Gemini (Deduce cuando te nombran, piden favores o es urgente)
+// 2. Configuración de Gemini (Detecta saludos, informalidad, favores y urgencias)
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 async function evaluarYResponder(mensajeUsuario) {
@@ -40,11 +40,15 @@ async function evaluarYResponder(mensajeUsuario) {
       contents: mensajeUsuario,
       config: {
         systemInstruction:
-          'Eres un filtro automático para los mensajes de WhatsApp de Sebastian (también le dicen Sebas). ' +
-          'Analiza la intención del mensaje y decide si la persona quiere pedirle algo, necesita su ayuda, lo está llamando/nombrando para hablar o tiene un apuro/urgencia. ' +
-          'RESPONDE si el mensaje contiene cosas como: llamarlo o nombrarlo para pedir atención ("oye", "Sebas", "Anderson", "estás ahí?", "me puedes contestar?"), pedirle un favor o ayuda ("necesito un favor", "ayúdame con", "puedes hacer...", "mándame..."), preguntarle disponibilidad ("estás ocupado?", "puedes hablar?", "dónde estás?"), o cualquier urgencia/emergencia. ' +
-          'Si aplica alguno de esos casos, responde de forma breve y natural (1 línea) avisando que por el momento Sebastian no está disponible, pero apenas pueda le responde. ' +
-          'NO RESPONDAS si es solo un saludo suelto ("hola", "qué tal", "buenos días"), plática casual, chistes, memes, confirmaciones ("ok", "listo", "gracias", "dale") o mensajes que no piden ni requieren acción. En esos casos, responde ÚNICAMENTE la palabra exacta: IGNORAR'
+          'Eres un filtro automático para los mensajes de WhatsApp de Sebastian (también le dicen Sebas o Anderson). ' +
+          'La gente suele escribir de forma muy informal, con faltas de ortografía, abreviaturas o jerga (ejemplo: "holaa", "hla", "oe", "q haces", "tas?", "xfa", "bro", "pana", "mijo", "ayuda", "pilas", "contesta", "dime si puedes", "necesito decirte algo", "un paro", "un chance"). Deduce siempre la intención real aunque no usen palabras formales. ' +
+          'RESPONDE si el mensaje es: ' +
+          '1) Un saludo (hola, buenas, qué tal, qué más, oe, hey, etc.). ' +
+          '2) Alguien llamándolo, nombrándolo o buscando atención. ' +
+          '3) Alguien pidiendo un favor, ayuda, información, o queriendo coordinar/hablar algo. ' +
+          '4) Cualquier pregunta de disponibilidad o urgencia/apuro. ' +
+          'En TODOS esos casos, responde de forma natural y muy breve (1 sola línea) diciendo que por el momento Sebastian no está disponible, pero apenas se desocupe responde. Ejemplo: "Hola, por ahora no estoy disponible, apenas pueda te respondo." ' +
+          'IGNORA únicamente si el mensaje es una simple confirmación, despedida o cierre de tema que no espera respuesta (ejemplo: "ok", "oki", "listo", "dale", "ya", "gracias", "de una", "chévere", "jaja", emojis sueltos o stickers). En esos casos, responde ÚNICAMENTE la palabra exacta: IGNORAR'
       }
     });
 
@@ -91,7 +95,7 @@ async function iniciarBot() {
     } else if (connection === 'open') {
       conectado = true;
       ultimoQR = null;
-      console.log('✅ Bot conectado en modo filtro inteligente!');
+      console.log('✅ Bot conectado en modo filtro inteligente (incluye saludos e informalidad)!');
     }
   });
 
@@ -134,7 +138,7 @@ async function iniciarBot() {
           await sock.sendMessage(remoteJid, { text: respuesta });
           console.log(`Respuesta enviada: ${respuesta}`);
         } else {
-          console.log('Mensaje casual, ignorado.');
+          console.log('Confirmación/cierre, ignorado.');
         }
       }, 5000);
 
