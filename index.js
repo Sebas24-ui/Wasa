@@ -15,7 +15,7 @@ const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   if (conectado) {
-    res.end('<h2 style="font-family:sans-serif;text-align:center;margin-top:50px;">✅ Bot de WhatsApp conectado (Modo solo urgencias)</h2>');
+    res.end('<h2 style="font-family:sans-serif;text-align:center;margin-top:50px;">✅ Bot de WhatsApp conectado (Modo inteligente)</h2>');
   } else if (ultimoQR) {
     const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(ultimoQR)}`;
     res.end(`
@@ -30,7 +30,7 @@ http.createServer((req, res) => {
   }
 }).listen(PORT, () => console.log(`Servidor web escuchando en puerto ${PORT}`));
 
-// 2. Configuración de Gemini (Solo responde a urgencias)
+// 2. Configuración de Gemini (Deduce cuando te nombran, piden favores o es urgente)
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 async function evaluarYResponder(mensajeUsuario) {
@@ -40,9 +40,11 @@ async function evaluarYResponder(mensajeUsuario) {
       contents: mensajeUsuario,
       config: {
         systemInstruction:
-          'Eres un filtro automático para los mensajes de WhatsApp de Sebastian. Tu ÚNICA tarea es decidir si el mensaje es urgente o si alguien lo necesita con apuro (ejemplos: "es urgente", "necesito que vengas", "contesta", "emergencia", "te necesito ya", "estoy de apuro", "llámame"). ' +
-          'Si el mensaje ES urgente o alguien lo necesita con apuro, responde brevemente (1 línea) diciendo que por el momento Sebastian no está disponible pero apenas pueda se comunica. ' +
-          'Si NO es urgente (saludos, plática normal, memes, preguntas casuales, "hola", "qué tal", "mañana nos vemos"), responde ÚNICAMENTE la palabra exacta: IGNORAR'
+          'Eres un filtro automático para los mensajes de WhatsApp de Sebastian (también le dicen Sebas). ' +
+          'Analiza la intención del mensaje y decide si la persona quiere pedirle algo, necesita su ayuda, lo está llamando/nombrando para hablar o tiene un apuro/urgencia. ' +
+          'RESPONDE si el mensaje contiene cosas como: llamarlo o nombrarlo para pedir atención ("oye", "Sebas", "Anderson", "estás ahí?", "me puedes contestar?"), pedirle un favor o ayuda ("necesito un favor", "ayúdame con", "puedes hacer...", "mándame..."), preguntarle disponibilidad ("estás ocupado?", "puedes hablar?", "dónde estás?"), o cualquier urgencia/emergencia. ' +
+          'Si aplica alguno de esos casos, responde de forma breve y natural (1 línea) avisando que por el momento Sebastian no está disponible, pero apenas pueda le responde. ' +
+          'NO RESPONDAS si es solo un saludo suelto ("hola", "qué tal", "buenos días"), plática casual, chistes, memes, confirmaciones ("ok", "listo", "gracias", "dale") o mensajes que no piden ni requieren acción. En esos casos, responde ÚNICAMENTE la palabra exacta: IGNORAR'
       }
     });
 
@@ -89,7 +91,7 @@ async function iniciarBot() {
     } else if (connection === 'open') {
       conectado = true;
       ultimoQR = null;
-      console.log('✅ Bot conectado en modo solo urgencias!');
+      console.log('✅ Bot conectado en modo filtro inteligente!');
     }
   });
 
@@ -130,9 +132,9 @@ async function iniciarBot() {
 
         if (respuesta) {
           await sock.sendMessage(remoteJid, { text: respuesta });
-          console.log(`Urgencia detectada. Respuesta enviada: ${respuesta}`);
+          console.log(`Respuesta enviada: ${respuesta}`);
         } else {
-          console.log('No es urgente, mensaje ignorado.');
+          console.log('Mensaje casual, ignorado.');
         }
       }, 5000);
 
