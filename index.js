@@ -104,6 +104,10 @@ async function iniciarBot() {
     }
   });
 
+  // Agrupar mensajes seguidos antes de responder
+  const buffers = new Map();
+  const temporizadores = new Map();
+
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
 
@@ -118,15 +122,6 @@ async function iniciarBot() {
 
       if (!texto) continue;
 
-      console.log(`Mensaje recibido de ${remoteJid}: ${texto}`);
-      const respuesta = await generarRespuesta(remoteJid, texto);
-
-      if (respuesta) {
-        await sock.sendMessage(remoteJid, { text: respuesta });
-        console.log(`Respuesta enviada: ${respuesta}`);
-      }
-    }
-  });
-}
-
-iniciarBot();
+      // Guardar el mensaje en la cola de este contacto
+      if (!buffers.has(remoteJid)) {
+        buffers.set(remoteJid, []);
