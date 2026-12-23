@@ -30,11 +30,8 @@ http.createServer((req, res) => {
   }
 }).listen(PORT, () => console.log(`Servidor web escuchando en puerto ${PORT}`));
 
-// 2. Configuración de Gemini
 // 2. Configuración de Gemini con memoria por chat
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-// Guarda los últimos mensajes de cada contacto en memoria
 const historiales = new Map();
 
 async function generarRespuesta(remoteJid, mensajeUsuario) {
@@ -44,10 +41,8 @@ async function generarRespuesta(remoteJid, mensajeUsuario) {
     }
     const historial = historiales.get(remoteJid);
 
-    // Agregar lo que escribió la otra persona
     historial.push({ role: 'user', parts: [{ text: mensajeUsuario }] });
 
-    // Mantener solo los últimos 10 mensajes para no gastar cuota ni confundir al modelo
     if (historial.length > 10) {
       historial.splice(0, historial.length - 10);
     }
@@ -67,23 +62,6 @@ async function generarRespuesta(remoteJid, mensajeUsuario) {
       return textoRespuesta;
     }
     return null;
-  } catch (err) {
-    console.error('Error con Gemini:', err);
-    return null;
-  }
-}
-
-async function generarRespuesta(mensajeUsuario) {
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: mensajeUsuario,
-      config: {
-        systemInstruction:
-          'Eres un asistente automático de WhatsApp. Responde siempre en español, de forma muy breve, clara y amable (máximo 2 o 3 líneas).'
-      }
-    });
-    return response.text || 'Recibí tu mensaje, en un momento te respondo.';
   } catch (err) {
     console.error('Error con Gemini:', err);
     return null;
