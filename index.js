@@ -122,6 +122,32 @@ async function iniciarBot() {
 
       if (!texto) continue;
 
-      // Guardar el mensaje en la cola de este contacto
       if (!buffers.has(remoteJid)) {
         buffers.set(remoteJid, []);
+      }
+      buffers.get(remoteJid).push(texto);
+
+      if (temporizadores.has(remoteJid)) {
+        clearTimeout(temporizadores.get(remoteJid));
+      }
+
+      const timer = setTimeout(async () => {
+        const mensajesJuntos = buffers.get(remoteJid).join(' ');
+        buffers.delete(remoteJid);
+        temporizadores.delete(remoteJid);
+
+        console.log(`Mensaje agrupado de ${remoteJid}: ${mensajesJuntos}`);
+        const respuesta = await generarRespuesta(remoteJid, mensajesJuntos);
+
+        if (respuesta) {
+          await sock.sendMessage(remoteJid, { text: respuesta });
+          console.log('Respuesta enviada:', respuesta);
+        }
+      }, 5000);
+
+      temporizadores.set(remoteJid, timer);
+    }
+  });
+}
+
+iniciarBot();
